@@ -7,7 +7,7 @@
   body { margin: 0; font: 13px sans-serif; }
   a { position: absolute; width: 100px; height: 40px; background: #eee;
       display: block; border: 1px solid #ccc; box-sizing: border-box; }
-  #out { position: absolute; left: 0; top: 240px; white-space: pre; }
+  #out { position: absolute; left: 0; top: 480px; white-space: pre; }
 </style>
 </head>
 <body>
@@ -19,6 +19,11 @@
 <a id="l21" href="#"                          style="left:290px;top:110px">hash</a>
 <a id="l30" href="https://example.com/hidden" style="left:60px;top:60px;display:none">hidden</a>
 <a id="l31" href="mailto:x@y.com"             style="left:60px;top:120px">mail</a>
+
+<!-- 分组测试：同一区域里混着两种样式，模拟「标题 + 时间/作者名」 -->
+<a id="g1" href="https://example.com/t1" style="left:50px;top:320px;font-size:20px;font-weight:700">标题一</a>
+<a id="g2" href="https://example.com/t2" style="left:50px;top:364px;font-size:20px;font-weight:700">标题二</a>
+<a id="g3" href="https://example.com/m1" style="left:50px;top:408px;font-size:11px;font-weight:400">12 分钟前</a>
 
 <pre id="out">PENDING</pre>
 
@@ -60,8 +65,8 @@
 
     const mask = q('[data-lc-mask]');
     check('拖框后弹出确认框', !!mask, '');
-    check('标题显示「打开 2 个链接？」', !!mask && /打开 2 个链接/.test(mask.textContent),
-      mask ? mask.textContent.slice(0, 40) : '');
+    check('面板标题为「选择要打开的链接」', !!mask && /选择要打开的链接/.test(mask.textContent),
+      mask ? mask.textContent.slice(0, 30) : '');
     check('同时有取消与打开两个按钮', !!q('[data-lc-cancel]') && !!q('[data-lc-ok]'), '');
 
     q('[data-lc-cancel]').click();
@@ -102,6 +107,26 @@
       window.__opened.length === 0 && !q('[data-lc-mask]'), String(window.__opened.length));
     check('遮罩层已移除', document.querySelectorAll('[style*="crosshair"]').length === 0,
       String(document.querySelectorAll('[style*="crosshair"]').length));
+
+    // 场景 5：同一区域混着两种样式 → 自动分组，默认只勾大字那组
+    window.__opened = [];
+    drag(40, 310, 420, 450);
+    await sleep(80);
+
+    const gcb = document.querySelectorAll('[data-lc-group]');
+    const m5 = q('[data-lc-mask]');
+    check('按样式分成 2 组', gcb.length === 2, String(gcb.length));
+    check('默认只勾大字组（已选 2）', !!m5 && /已选 2 个/.test(m5.textContent),
+      m5 ? m5.textContent.slice(-30) : '');
+
+    if (gcb[1]) gcb[1].click();
+    await sleep(40);
+    check('勾上第二组后已选 3', /已选 3 个/.test(q('[data-lc-mask]').textContent), '');
+
+    q('[data-lc-ok]').click();
+    await sleep(500);
+    const u5 = window.__opened.map(o => o.url);
+    check('确认后打开 3 个（两组合计）', u5.length === 3, JSON.stringify(u5));
 
     document.getElementById('out').textContent = res.join('\n');
   })();

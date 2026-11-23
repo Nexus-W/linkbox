@@ -34,6 +34,8 @@
   .url { margin: 2px 0 4px; font-size: 12.5px; color: var(--url); }
   .snip { font-size: 13.5px; color: var(--sub); line-height: 1.5; }
   .snip b { color: var(--fg); font-weight: 600; }
+  .head { display: flex; align-items: baseline; gap: 10px; max-width: 700px; }
+  .meta { margin-left: auto; flex: 0 0 auto; font-size: 11px; color: var(--sub); text-decoration: none; }
 </style>
 </head>
 <body>
@@ -44,37 +46,55 @@
 </div>
 
 <div class="item">
-  <a class="title" href="https://example.com/a">如何批量打开网页中的多个链接 — 完整指南</a>
+  <div class="head">
+    <a class="title" href="https://example.com/a">如何批量打开网页中的多个链接 — 完整指南</a>
+    <a class="meta" href="https://example.com/a/commits">12 分钟前</a>
+  </div>
   <div class="url">example.com › guide › bulk-open</div>
   <div class="snip">逐个点开搜索结果很费时间。<b>框选</b>一片区域一次性在后台打开，当前页面不受影响，是效率最高的做法。</div>
 </div>
 
 <div class="item">
-  <a class="title" href="https://example.com/b">浏览器标签页管理的 7 个习惯</a>
+  <div class="head">
+    <a class="title" href="https://example.com/b">浏览器标签页管理的 7 个习惯</a>
+    <a class="meta" href="https://example.com/b/commits">3 小时前</a>
+  </div>
   <div class="url">example.com › tips › tabs</div>
   <div class="snip">把新标签收进一个折叠的标签组，能让标签条保持整洁，也方便一次性关掉整批临时打开的页面。</div>
 </div>
 
 <div class="item">
-  <a class="title" href="https://example.com/c">链接批量处理的实现原理</a>
+  <div class="head">
+    <a class="title" href="https://example.com/c">链接批量处理的实现原理</a>
+    <a class="meta" href="https://example.com/c/commits">昨天</a>
+  </div>
   <div class="url">example.com › deep-dive › selection</div>
   <div class="snip">矩形相交判定、URL 规范化去重、打开节流，是这类工具的三个核心问题。展开说明常见坑。</div>
 </div>
 
 <div class="item">
-  <a class="title" href="https://example.com/d">为什么限制单次打开数量</a>
+  <div class="head">
+    <a class="title" href="https://example.com/d">为什么限制单次打开数量</a>
+    <a class="meta" href="https://example.com/d/commits">2 天前</a>
+  </div>
   <div class="url">example.com › notes › throttle</div>
   <div class="snip">一次创建几十个标签会让浏览器主线程短暂卡死。加一个确认弹窗和间隔延时，体验会稳定很多。</div>
 </div>
 
 <div class="item">
-  <a class="title" href="https://example.com/e">用户脚本与浏览器扩展的取舍</a>
+  <div class="head">
+    <a class="title" href="https://example.com/e">用户脚本与浏览器扩展的取舍</a>
+    <a class="meta" href="https://example.com/e/commits">上周</a>
+  </div>
   <div class="url">example.com › compare › userscript</div>
   <div class="snip">脚本更轻、改起来更快；扩展能调更多 API，比如标签分组。按使用场景选，别一概而论。</div>
 </div>
 
 <div class="item">
-  <a class="title" href="https://example.com/f">关于权限最小化的实践</a>
+  <div class="head">
+    <a class="title" href="https://example.com/f">关于权限最小化的实践</a>
+    <a class="meta" href="https://example.com/f/commits">3 周前</a>
+  </div>
   <div class="url">example.com › security › permissions</div>
   <div class="snip">只申请功能真正需要的那几项。读取所有网页 DOM 的权限要写清用途，否则很难获得信任。</div>
 </div>
