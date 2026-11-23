@@ -1,0 +1,111 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>content.js 回归测试（含确认弹窗）</title>
+<style>
+  body { margin: 0; font: 13px sans-serif; }
+  a { position: absolute; width: 100px; height: 40px; background: #eee;
+      display: block; border: 1px solid #ccc; box-sizing: border-box; }
+  #out { position: absolute; left: 0; top: 240px; white-space: pre; }
+</style>
+</head>
+<body>
+<a id="l00" href="https://example.com/a"      style="left:50px;top:50px">a</a>
+<a id="l10" href="https://example.com/a"      style="left:170px;top:50px">a-dup</a>
+<a id="l01" href="https://example.com/b#x"    style="left:50px;top:110px">b</a>
+<a id="l11" href="javascript:void(0)"         style="left:170px;top:110px">js</a>
+<a id="l20" href="https://example.com/c"      style="left:290px;top:50px">c</a>
+<a id="l21" href="#"                          style="left:290px;top:110px">hash</a>
+<a id="l30" href="https://example.com/hidden" style="left:60px;top:60px;display:none">hidden</a>
+<a id="l31" href="mailto:x@y.com"             style="left:60px;top:120px">mail</a>
+
+<pre id="out">PENDING</pre>
+
+<script>
+  // 模拟扩展环境：内容脚本只会用到 chrome.runtime.sendMessage
+  window.__sent = [];
+  window.chrome = {
+    runtime: {
+      lastError: undefined,
+      sendMessage: function (msg, cb) {
+        window.__sent.push(msg);
+        if (cb) cb({ ok: true, count: msg.urls.length });
+      }
+    }
+  };
+</script>
+
+<script src="../edge-extension/content.js"></script>
+
+<script>
+  function mk(type, x, y) {
+    return new MouseEvent(type, {
+      clientX: x, clientY: y, shiftKey: true, button: 0,
+      bubbles: true, cancelable: true, view: window
+    });
+  }
+  function drag(x1, y1, x2, y2) {
+    document.dispatchEvent(mk('mousedown', x1, y1));
+    document.dispatchEvent(mk('mousemove', (x1 + x2) / 2, (y1 + y2) / 2));
+    document.dispatchEvent(mk('mousemove', x2, y2));
+    document.dispatchEvent(mk('mouseup', x2, y2));
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const q = s => document.querySelector(s);
+
+  var res = [];
+  function check(name, cond, extra) {
+    res.push((cond ? 'PASS' : 'FAIL') + ' | ' + name + (extra ? '  << ' + extra : ''));
+  }
+
+  (async function run() {
+    window.__sent = [];
+    drag(50, 50, 270, 170);
+    await sleep(60);
+
+    const mask = q('[data-lc-mask]');
+    check('拖框后弹出确认框', !!mask, '');
+    check('标题显示「打开 2 个链接？」', !!mask && /打开 2 个链接/.test(mask.textContent),
+      mask ? mask.textContent.slice(0, 40) : '');
+
+    q('[data-lc-cancel]').click();
+    await sleep(300);
+    check('点取消后不发消息', window.__sent.length === 0, String(window.__sent.length));
+    check('取消后弹窗消失', !q('[data-lc-mask]'), '');
+
+    window.__sent = [];
+    drag(50, 50, 270, 170);
+    await sleep(60);
+    q('[data-lc-ok]').click();
+    await sleep(300);
+
+    const msg = window.__sent[0] || {};
+    const u = msg.urls || [];
+    check('消息类型为 OPEN_BG', msg.type === 'OPEN_BG', String(msg.type));
+    check('确认后发送 2 个（去重+过滤）', u.length === 2, JSON.stringify(u));
+    check('未混入 js/hash/hidden/mail',
+      !u.some(x => /javascript|hidden|mailto/.test(x)), JSON.stringify(u));
+    check('确认后弹窗消失', !q('[data-lc-mask]'), '');
+
+    window.__sent = [];
+    drag(40, 40, 400, 180);
+    await sleep(60);
+    q('[data-lc-ok]').click();
+    await sleep(300);
+    var u2 = (window.__sent[0] || {}).urls || [];
+    check('全选确认后发送 3 个（a,b,c）', u2.length === 3, JSON.stringify(u2));
+
+    window.__sent = [];
+    drag(50, 50, 52, 52);
+    await sleep(300);
+    check('2px 误触不弹窗也不发送',
+      window.__sent.length === 0 && !q('[data-lc-mask]'), String(window.__sent.length));
+    check('遮罩层已移除', document.querySelectorAll('[style*="crosshair"]').length === 0,
+      String(document.querySelectorAll('[style*="crosshair"]').length));
+
+    document.getElementById('out').textContent = res.join('\n');
+  })();
+</script>
+</body>
+</html>

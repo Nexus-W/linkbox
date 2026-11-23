@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>README 截图用页面</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1c1c1e; --sub: #6e6e73;
+    --line: #e5e5ea; --link: #1a0dab; --url: #0f7b3f;
+  }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) {
+      --bg: #1c1c1e; --fg: #f5f5f7; --sub: #98989d;
+      --line: #38383a; --link: #8ab4f8; --url: #7ee2a8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 30px 44px 40px;
+    background: var(--bg); color: var(--fg);
+    font: 15px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .bar { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .logo { font-size: 20px; font-weight: 700; letter-spacing: -.02em; color: #007aff; }
+  .field {
+    flex: 1; max-width: 600px; height: 38px; padding: 0 16px;
+    display: flex; align-items: center;
+    border: 1px solid var(--line); border-radius: 19px;
+    font-size: 14px; color: var(--sub);
+  }
+  .item { max-width: 700px; margin-bottom: 20px; }
+  .title { font-size: 17px; color: var(--link); text-decoration: none; letter-spacing: -.01em; }
+  .url { margin: 2px 0 4px; font-size: 12.5px; color: var(--url); }
+  .snip { font-size: 13.5px; color: var(--sub); line-height: 1.5; }
+  .snip b { color: var(--fg); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <span class="logo">搜索</span>
+  <div class="field">批量打开网页链接 工具</div>
+</div>
+
+<div class="item">
+  <a class="title" href="https://example.com/a">如何批量打开网页中的多个链接 — 完整指南</a>
+  <div class="url">example.com › guide › bulk-open</div>
+  <div class="snip">逐个点开搜索结果很费时间。<b>框选</b>一片区域一次性在后台打开，当前页面不受影响，是效率最高的做法。</div>
+</div>
+
+<div class="item">
+  <a class="title" href="https://example.com/b">浏览器标签页管理的 7 个习惯</a>
+  <div class="url">example.com › tips › tabs</div>
+  <div class="snip">把新标签收进一个折叠的标签组，能让标签条保持整洁，也方便一次性关掉整批临时打开的页面。</div>
+</div>
+
+<div class="item">
+  <a class="title" href="https://example.com/c">链接批量处理的实现原理</a>
+  <div class="url">example.com › deep-dive › selection</div>
+  <div class="snip">矩形相交判定、URL 规范化去重、打开节流，是这类工具的三个核心问题。展开说明常见坑。</div>
+</div>
+
+<div class="item">
+  <a class="title" href="https://example.com/d">为什么限制单次打开数量</a>
+  <div class="url">example.com › notes › throttle</div>
+  <div class="snip">一次创建几十个标签会让浏览器主线程短暂卡死。加一个确认弹窗和间隔延时，体验会稳定很多。</div>
+</div>
+
+<div class="item">
+  <a class="title" href="https://example.com/e">用户脚本与浏览器扩展的取舍</a>
+  <div class="url">example.com › compare › userscript</div>
+  <div class="snip">脚本更轻、改起来更快；扩展能调更多 API，比如标签分组。按使用场景选，别一概而论。</div>
+</div>
+
+<div class="item">
+  <a class="title" href="https://example.com/f">关于权限最小化的实践</a>
+  <div class="url">example.com › security › permissions</div>
+  <div class="snip">只申请功能真正需要的那几项。读取所有网页 DOM 的权限要写清用途，否则很难获得信任。</div>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const state = params.get('state') || 'drag';
+  const theme = params.get('theme') || 'light';
+
+  if (theme === 'light') {
+    document.documentElement.setAttribute('data-theme', 'light');
+    // 让 content.js 里的 matchMedia 判定也走浅色，截图才能反映浅色用户看到的样子
+    const native = window.matchMedia.bind(window);
+    window.matchMedia = function (q) {
+      if (String(q).indexOf('prefers-color-scheme') > -1) {
+        return { matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
+      }
+      return native(q);
+    };
+  }
+
+  window.chrome = { runtime: { lastError: undefined, sendMessage: function () {} } };
+</script>
+<script src="../edge-extension/content.js"></script>
+<script>
+  function mk(type, x, y) {
+    return new MouseEvent(type, { clientX: x, clientY: y, shiftKey: true, button: 0,
+      bubbles: true, cancelable: true, view: window });
+  }
+
+  // 按视口比例算坐标，避免超出可视区域导致选框被裁切
+  const W = document.documentElement.clientWidth;
+  const H = document.documentElement.clientHeight;
+  const x1 = Math.round(W * 0.20), y1 = Math.round(H * 0.22);
+  const x2 = Math.round(W * 0.82), y2 = Math.round(H * 0.86);
+
+  document.dispatchEvent(mk('mousedown', x1, y1));
+  document.dispatchEvent(mk('mousemove', Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)));
+  document.dispatchEvent(mk('mousemove', x2, y2));
+
+  if (state === 'confirm') {
+    document.dispatchEvent(mk('mouseup', x2, y2));
+  }
+</script>
+</body>
+</html>

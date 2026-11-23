@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "框选批量后台开链接",
+  "version": "1.1.0",
+  "description": "按住 Shift 拖一个矩形，框内所有链接在后台新标签页打开，当前页面保持前台不动。",
+  "minimum_chrome_version": "102",
+  "permissions": ["tabGroups"],
+  "host_permissions": ["<all_urls>"],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "action": {
+    "default_title": "框选批量后台开链接（按住 Shift 拖框）",
+    "default_popup": "help.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  }
+}
