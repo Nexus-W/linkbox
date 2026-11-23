@@ -25,6 +25,10 @@
 <a id="g2" href="https://example.com/t2" style="left:50px;top:364px;font-size:20px;font-weight:700">标题二</a>
 <a id="g3" href="https://example.com/m1" style="left:50px;top:408px;font-size:11px;font-weight:400">12 分钟前</a>
 
+<!-- 让页面可滚动，并在视口之外放一条链接，用于验证自动滚动 -->
+<div style="height:1600px;width:1px"></div>
+<a id="far" href="https://example.com/far" style="left:110px;top:1100px;width:320px">远在页底的链接</a>
+
 <pre id="out">PENDING</pre>
 
 <script>
@@ -49,6 +53,9 @@
     document.dispatchEvent(mk('mousemove', x2, y2));
     document.dispatchEvent(mk('mouseup', x2, y2));
   }
+  function press(x, y) { document.dispatchEvent(mk('mousedown', x, y)); }
+  function move(x, y) { document.dispatchEvent(mk('mousemove', x, y)); }
+  function release(x, y) { document.dispatchEvent(mk('mouseup', x, y)); }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const q = s => document.querySelector(s);
 
@@ -128,8 +135,44 @@
     const u5 = window.__opened.map(o => o.url);
     check('确认后打开 3 个（两组合计）', u5.length === 3, JSON.stringify(u5));
 
-    document.getElementById('out').textContent = res.join('\n');
-  })();
+
+    // 场景 6：拖到视口底部 → 自动滚动，松手时能框到页面深处的链接
+    window.scrollTo(0, 0);
+    window.__opened = [];
+    await sleep(60);
+
+    var VH = window.innerHeight;
+    press(100, 120);
+    move(400, 500);
+    move(620, VH - 3);
+    await sleep(900);
+
+    var sc = window.scrollY;
+    check('拖到底部边缘触发自动滚动', sc > 100, 'scrollY=' + sc);
+
+    release(620, VH - 3);
+    await sleep(150);
+
+    var m6 = q('[data-lc-mask]');
+    check('面板里出现页面深处的链接', !!m6 && /远在页底的链接/.test(m6.textContent),
+      m6 ? '' : '无面板');
+
+    // far 的样式与标题不同，会落到「默认不勾」的那组，这里手动全选
+    document.querySelectorAll('[data-lc-group]').forEach(function (cb) {
+      if (!cb.checked) cb.click();
+    });
+    await sleep(40);
+
+    if (q('[data-lc-ok]')) q('[data-lc-ok]').click();
+
+    var waited = 0;
+    while (window.__opened.length < 5 && waited < 4000) { await sleep(100); waited += 100; }
+
+    var u6 = window.__opened.map(o => o.url);
+    check('确认后 5 个全开（含 far）',
+      u6.length === 5 && u6.indexOf('https://example.com/far') > -1, JSON.stringify(u6));
+
+    document.getElementById('out').textContent = res.join('\n');  })();
 </script>
 </body>
 </html>

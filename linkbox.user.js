@@ -2,7 +2,7 @@
 // @name         框选批量后台开链接
 // @name:en      Linkbox — Drag to Open Links in Background
 // @namespace    https://github.com/Nexus-W/linkbox
-// @version      1.2.0
+// @version      1.3.0
 // @description  按住 Shift 拖一个矩形，框内所有链接在后台新标签页打开，当前页面保持前台不动
 // @description:en  Drag a box on any page to open every link inside in background tabs. The current page keeps focus.
 // @author       Aeon
@@ -42,10 +42,27 @@
 
   if (window.top !== window) return;
 
+  // 自动滚动：拖到距视口上/下边缘这么近时开始滚
+  const EDGE_ZONE = 56;
+  // 每帧最多滚多少像素（约等于 60fps 下 1200px/s）
+  const MAX_SCROLL = 20;
+
   let dragging = false;
-  let startX = 0, startY = 0;
+  let startDocX = 0, startDocY = 0;   // 起点用「文档坐标」，滚动时不会漂
+  let lastClientX = 0, lastClientY = 0;
   let overlay = null, box = null;
   let prevUserSelect = '';
+  let tickTimer = 0;
+
+  function scrollX() { return window.scrollX || window.pageXOffset || 0; }
+  function scrollY() { return window.scrollY || window.pageYOffset || 0; }
+
+  function maxScrollY() {
+    const de = document.documentElement;
+    const body = document.body;
+    const h = Math.max(de.scrollHeight, body ? body.scrollHeight : 0);
+    return Math.max(0, h - window.innerHeight);
+  }
 
   /* ---------- 框选层 ---------- */
 
@@ -55,7 +72,9 @@
       'position:fixed', 'inset:0', 'z-index:2147483647',
       'cursor:crosshair', 'background:transparent',
       'user-select:none', '-webkit-user-select:none',
-      'touch-action:none'
+      'touch-action:none',
+      // 选区可以超出视口，裁掉超出的部分，避免画到窗口外面
+      'overflow:hidden'
     ].join(';');
 
     box = document.createElement('div');
@@ -89,29 +108,67 @@
     e.stopPropagation();
 
     dragging = true;
-    startX = e.clientX;
-    startY = e.clientY;
+    lastClientX = e.clientX;
+    lastClientY = e.clientY;
+    startDocX = e.clientX + scrollX();
+    startDocY = e.clientY + scrollY();
 
     prevUserSelect = document.documentElement.style.userSelect || '';
     document.documentElement.style.userSelect = 'none';
 
     buildOverlay();
-    drawBox(e.clientX, e.clientY);
+    drawBox();
+
+    // 不加这个循环，鼠标停在边缘不动时页面不会滚（mousemove 不触发）
+    tickTimer = setInterval(tick, 16);
   }
 
-  function drawBox(cx, cy) {
+  // 选区用文档坐标保存，渲染时换算回视口坐标。
+  // 这样页面滚动时选区只会在屏幕上平移，范围本身不会错乱。
+  function drawBox() {
     if (!box) return;
-    box.style.left = Math.min(startX, cx) + 'px';
-    box.style.top = Math.min(startY, cy) + 'px';
-    box.style.width = Math.abs(cx - startX) + 'px';
-    box.style.height = Math.abs(cy - startY) + 'px';
+    const curX = lastClientX + scrollX();
+    const curY = lastClientY + scrollY();
+    const sx0 = scrollX(), sy0 = scrollY();
+
+    box.style.left = (Math.min(startDocX, curX) - sx0) + 'px';
+    box.style.top = (Math.min(startDocY, curY) - sy0) + 'px';
+    box.style.width = Math.abs(curX - startDocX) + 'px';
+    box.style.height = Math.abs(curY - startDocY) + 'px';
+  }
+
+  function tick() {
+    if (!dragging) return;
+
+    const h = window.innerHeight;
+    let dy = 0;
+
+    if (lastClientY > h - EDGE_ZONE) {
+      // 越靠近边缘滚得越快，避免贴边时龟速
+      const t = Math.min(1, (lastClientY - (h - EDGE_ZONE)) / EDGE_ZONE);
+      dy = Math.ceil(MAX_SCROLL * t);
+    } else if (lastClientY < EDGE_ZONE) {
+      const t = Math.min(1, (EDGE_ZONE - lastClientY) / EDGE_ZONE);
+      dy = -Math.ceil(MAX_SCROLL * t);
+    }
+
+    if (dy !== 0) {
+      const before = scrollY();
+      const next = Math.max(0, Math.min(maxScrollY(), before + dy));
+      if (next !== before) {
+        window.scrollTo(scrollX(), next);
+        drawBox();
+      }
+    }
   }
 
   function onMouseMove(e) {
     if (!dragging) return;
     e.preventDefault();
     e.stopPropagation();
-    drawBox(e.clientX, e.clientY);
+    lastClientX = e.clientX;
+    lastClientY = e.clientY;
+    drawBox();
   }
 
   function onMouseUp(e) {
@@ -120,11 +177,16 @@
     e.preventDefault();
     e.stopPropagation();
 
+    lastClientX = e.clientX;
+    lastClientY = e.clientY;
+
+    const curX = e.clientX + scrollX();
+    const curY = e.clientY + scrollY();
     const r = {
-      left: Math.min(startX, e.clientX),
-      top: Math.min(startY, e.clientY),
-      right: Math.max(startX, e.clientX),
-      bottom: Math.max(startY, e.clientY)
+      left: Math.min(startDocX, curX),
+      top: Math.min(startDocY, curY),
+      right: Math.max(startDocX, curX),
+      bottom: Math.max(startDocY, curY)
     };
 
     finishDrag();
@@ -139,6 +201,10 @@
   }
 
   function finishDrag() {
+    if (tickTimer) {
+      clearInterval(tickTimer);
+      tickTimer = 0;
+    }
     destroyOverlay();
     document.documentElement.style.userSelect = prevUserSelect;
   }
@@ -179,12 +245,17 @@
     return u;
   }
 
-  // 视口坐标系下判相交。getBoundingClientRect 与 clientX/clientY 同源，
-  // 不需要任何滚动/偏移换算——这正是 Linkclump 那套 offsetLeft 累加最容易出错的地方
+  // 判相交。rect 是文档坐标，元素用 getBoundingClientRect 拿到的是视口坐标，
+  // 补上 scroll 偏移即可对齐——两者本就同源，不需要 offsetParent 逐层累加。
   function intersects(el, r) {
     const b = el.getBoundingClientRect();
-    if (b.width <= 0 || b.height <= 0) return false; // display:none 天然被排除
-    return !(b.left > r.right || b.right < r.left || b.top > r.bottom || b.bottom < r.top);
+    if (b.width <= 0 || b.height <= 0) return false;
+
+    const ox = scrollX(), oy = scrollY();
+    const l = b.left + ox, t = b.top + oy;
+    const rr = b.right + ox, bb = b.bottom + oy;
+
+    return !(l > r.right || rr < r.left || t > r.bottom || bb < r.top);
   }
 
   function handleSelection(r) {
