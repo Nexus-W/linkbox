@@ -243,6 +243,23 @@
   const VID_EXT = /\.(?:mp4|webm|mov|m4v|ogv|mkv|ts|flv|avi)(?:$|[?#])/i;
   const MIN_MEDIA_SIDE = 16;   // 小于这个边长当作图标 / 追踪像素
 
+  // blob: / HLS 这类拿不到文件直链的视频，保留条目并说明原因，
+  // 否则会被误以为「视频根本没识别到」
+  const BLOCK_REASON = {
+    blob: {
+      name: '流媒体视频',
+      text: '流媒体（blob:）。播放器用 MSE 把视频拆成大量小分片边下边播，页面里没有文件地址，无法直接下载。需要时请用专门的下载工具（如 yt-dlp / lux / N_m3u8DL-RE）。'
+    },
+    hls: {
+      name: 'HLS 播放列表',
+      text: 'HLS 播放列表（.m3u8）。它指向一串 .ts 分片，需要把全部分片下载后再合并、转封装，本脚本不做。'
+    },
+    none: {
+      name: '未知视频',
+      text: '没有找到可用的视频地址（可能还在加载，或由脚本动态生成）。'
+    }
+  };
+
   function absUrl(raw) {
     if (!raw) return null;
     const t = String(raw).trim();
@@ -317,6 +334,26 @@
       });
     }
 
+    const blockedSeen = new Set();
+
+    function pushBlocked(reason, raw) {
+      const key = 'blocked:' + (raw || ('idx' + videos.length));
+      if (blockedSeen.has(key)) return;
+      blockedSeen.add(key);
+      const info = BLOCK_REASON[reason] || BLOCK_REASON.none;
+      videos.push({
+        kind: 'video',
+        url: '',
+        preview: '',
+        name: info.name,
+        host: '',
+        text: '',
+        on: false,
+        blocked: reason,
+        reasonText: info.text
+      });
+    }
+
     for (let i = 0; i < els.length; i++) {
       const el = els[i];
       const tag = el.tagName;
@@ -352,9 +389,20 @@
         const cands = [el.currentSrc || '', el.getAttribute('src') || ''];
         const srcs = el.querySelectorAll('source[src]');
         for (let s = 0; s < srcs.length; s++) cands.push(srcs[s].getAttribute('src') || '');
+
+        const rawFirst = cands.filter(function (c) { return !!c; })[0] || '';
+
+        if (/\.m3u8(?:$|[?#])/i.test(rawFirst)) {
+          pushBlocked('hls', rawFirst);
+          continue;
+        }
+
         let u = null;
         for (let c = 0; c < cands.length && !u; c++) u = absUrl(cands[c]);
-        if (!u) { skipped++; continue; }
+        if (!u) {
+          pushBlocked(/^blob:/i.test(rawFirst) ? 'blob' : 'none', rawFirst);
+          continue;
+        }
 
         const pu = absUrl(el.getAttribute('poster') || '');
         pushItem(videos, 'video', u.href, pu ? pu.href : '', '');
@@ -367,6 +415,8 @@
         if (VID_EXT.test(href)) {
           const u = absUrl(href);
           if (u) pushItem(videos, 'video', u.href, '', '');
+        } else if (/\.m3u8(?:$|[?#])/i.test(href)) {
+          pushBlocked('hls', href);
         } else if (IMG_EXT.test(href) && !el.querySelector('img')) {
           const u = absUrl(href);
           if (u) pushItem(images, 'image', u.href, u.href, '');
@@ -490,7 +540,10 @@
     const tabs = [];
     if (items.length) tabs.push({ key: 'links', label: '链接', count: items.length });
     if (images.length) tabs.push({ key: 'images', label: '图片', count: images.length });
-    if (videos.length) tabs.push({ key: 'videos', label: '视频', count: videos.length });
+    if (videos.length) {
+      const goodV = videos.filter(function (v) { return !v.blocked; }).length;
+      tabs.push({ key: 'videos', label: '视频', count: videos.length, blockedOnly: goodV === 0 });
+    }
 
     let active = tabs.length ? tabs[0].key : 'links';
     let saveAs = false;
@@ -535,7 +588,8 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.setAttribute('data-lc-tab', t.key);
-      b.textContent = t.label + ' ' + t.count;
+      b.textContent = t.label + ' ' + t.count + (t.blockedOnly ? '（无法下载）' : '');
+      if (t.blockedOnly) b.setAttribute('data-lc-tab-blocked', '');
       b.style.cssText = 'flex:0 0 auto;padding:6px 12px;border:0;border-radius:8px;' +
         'font:500 12.5px/1 -apple-system,"Segoe UI","PingFang SC",sans-serif;cursor:pointer;' +
         'background:transparent;color:' + C.sub;
@@ -715,104 +769,129 @@
     /* ---------- 媒体面板 ---------- */
 
     function renderMediaPane(container, list, kind) {
-      const top = document.createElement('label');
-      top.style.cssText = 'display:flex;align-items:center;gap:7px;padding:4px 6px 8px;font-size:12px;color:' + C.sub + ';cursor:pointer';
+      const good = [];
+      const bad = [];
+      for (let i = 0; i < list.length; i++) (list[i].blocked ? bad : good).push(list[i]);
 
-      const topCb = document.createElement('input');
-      topCb.type = 'checkbox';
-      topCb.setAttribute('data-lc-checkall', '');
-      topCb.style.cssText = 'accent-color:' + C.accent + ';width:14px;height:14px;margin:0;cursor:pointer;flex:0 0 auto';
+      if (good.length) {
+        const top = document.createElement('label');
+        top.style.cssText = 'display:flex;align-items:center;gap:7px;padding:4px 6px 8px;font-size:12px;color:' + C.sub + ';cursor:pointer';
 
-      const topTxt = document.createElement('span');
-      top.appendChild(topCb);
-      top.appendChild(topTxt);
-      container.appendChild(top);
+        const topCb = document.createElement('input');
+        topCb.type = 'checkbox';
+        topCb.setAttribute('data-lc-checkall', '');
+        topCb.style.cssText = 'accent-color:' + C.accent + ';width:14px;height:14px;margin:0;cursor:pointer;flex:0 0 auto';
 
-      const grid = document.createElement('div');
-      grid.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:2px 2px 6px';
-      container.appendChild(grid);
+        const topTxt = document.createElement('span');
+        top.appendChild(topCb);
+        top.appendChild(topTxt);
+        container.appendChild(top);
 
-      const shown = Math.min(list.length, MAX_ROWS);
+        const grid = document.createElement('div');
+        grid.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:2px 2px 6px';
+        container.appendChild(grid);
 
-      for (let i = 0; i < shown; i++) {
-        const it = list[i];
+        const shown = Math.min(good.length, MAX_ROWS);
 
-        const tile = document.createElement('label');
-        tile.style.cssText = 'position:relative;display:flex;flex-direction:column;gap:4px;padding:5px;' +
-          'border-radius:9px;background:' + C.soft + ';cursor:pointer;min-width:0';
+        for (let i = 0; i < shown; i++) {
+          const it = good[i];
 
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.setAttribute('data-lc-media-item', '');
-        cb.checked = it.on;
-        cb.style.cssText = 'position:absolute;top:6px;left:6px;width:15px;height:15px;margin:0;' +
-          'accent-color:' + C.accent + ';cursor:pointer;z-index:1';
+          const tile = document.createElement('label');
+          tile.style.cssText = 'position:relative;display:flex;flex-direction:column;gap:4px;padding:5px;' +
+            'border-radius:9px;background:' + C.soft + ';cursor:pointer;min-width:0';
 
-        const thumb = document.createElement('div');
-        thumb.style.cssText = 'height:58px;border-radius:6px;overflow:hidden;display:flex;align-items:center;' +
-          'justify-content:center;background:' + (dark ? '#1c1c1e' : '#ffffff');
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.setAttribute('data-lc-media-item', '');
+          cb.checked = it.on;
+          cb.style.cssText = 'position:absolute;top:6px;left:6px;width:15px;height:15px;margin:0;' +
+            'accent-color:' + C.accent + ';cursor:pointer;z-index:1';
 
-        if (kind === 'video' && !it.preview) {
-          const ph = document.createElement('div');
-          ph.textContent = '▶';
-          ph.style.cssText = 'font-size:20px;color:' + C.sub;
-          thumb.appendChild(ph);
-        } else {
-          const im = document.createElement('img');
-          im.src = it.preview;
-          im.referrerPolicy = 'no-referrer';
-          im.loading = 'lazy';
-          im.alt = '';
-          im.style.cssText = 'max-width:100%;max-height:58px;object-fit:cover;display:block';
-          im.addEventListener('error', function () { im.style.display = 'none'; });
-          thumb.appendChild(im);
-          if (kind === 'video') {
-            const badge = document.createElement('div');
-            badge.textContent = '▶';
-            badge.style.cssText = 'position:absolute;bottom:26px;right:8px;font-size:12px;color:#fff;' +
-              'background:rgba(0,0,0,.55);border-radius:5px;padding:1px 4px;pointer-events:none';
-            tile.appendChild(badge);
+          const thumb = document.createElement('div');
+          thumb.style.cssText = 'height:58px;border-radius:6px;overflow:hidden;display:flex;align-items:center;' +
+            'justify-content:center;background:' + (dark ? '#1c1c1e' : '#ffffff');
+
+          if (kind === 'video' && !it.preview) {
+            const ph = document.createElement('div');
+            ph.textContent = '▶';
+            ph.style.cssText = 'font-size:20px;color:' + C.sub;
+            thumb.appendChild(ph);
+          } else {
+            const im = document.createElement('img');
+            im.src = it.preview;
+            im.referrerPolicy = 'no-referrer';
+            im.loading = 'lazy';
+            im.alt = '';
+            im.style.cssText = 'max-width:100%;max-height:58px;object-fit:cover;display:block';
+            im.addEventListener('error', function () { im.style.display = 'none'; });
+            thumb.appendChild(im);
+            if (kind === 'video') {
+              const badge = document.createElement('div');
+              badge.textContent = '▶';
+              badge.style.cssText = 'position:absolute;bottom:26px;right:8px;font-size:12px;color:#fff;' +
+                'background:rgba(0,0,0,.55);border-radius:5px;padding:1px 4px;pointer-events:none';
+              tile.appendChild(badge);
+            }
           }
+
+          const nm = document.createElement('div');
+          nm.textContent = it.name;
+          nm.title = it.name;
+          nm.style.cssText = 'font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + C.sub;
+
+          tile.appendChild(cb);
+          tile.appendChild(thumb);
+          tile.appendChild(nm);
+
+          it._cb = cb;
+
+          cb.addEventListener('change', function () {
+            it.on = cb.checked;
+            syncMediaAll();
+            updateFoot();
+          });
+
+          grid.appendChild(tile);
         }
 
-        const nm = document.createElement('div');
-        nm.textContent = it.name;
-        nm.title = it.name;
-        nm.style.cssText = 'font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + C.sub;
+        function syncMediaAll() {
+          let on = 0;
+          for (let i = 0; i < good.length; i++) if (good[i].on) on++;
+          topCb.checked = on === good.length;
+          topCb.indeterminate = on > 0 && on < good.length;
+          topTxt.textContent = '全选（' + on + '/' + good.length + '）';
+        }
 
-        tile.appendChild(cb);
-        tile.appendChild(thumb);
-        tile.appendChild(nm);
-
-        it._cb = cb;
-
-        cb.addEventListener('change', function () {
-          it.on = cb.checked;
-          syncMediaAll();
+        topCb.addEventListener('change', function () {
+          const v = topCb.checked;
+          good.forEach(function (x) {
+            x.on = v;
+            if (x._cb) x._cb.checked = v;
+          });
           updateFoot();
         });
 
-        grid.appendChild(tile);
+        syncMediaAll();
       }
 
-      function syncMediaAll() {
-        let on = 0;
-        for (let i = 0; i < list.length; i++) if (list[i].on) on++;
-        topCb.checked = on === list.length;
-        topCb.indeterminate = on > 0 && on < list.length;
-        topTxt.textContent = '全选（' + on + '/' + list.length + '）';
+      // 拿不到直链的条目：整行列出原因，避免被误以为「没识别到」
+      for (let i = 0; i < bad.length; i++) {
+        const note = document.createElement('div');
+        note.setAttribute('data-lc-blocked', '');
+        note.style.cssText = 'margin:6px 2px 8px;padding:10px 12px;border-radius:9px;background:' + C.soft +
+          ';border:1px dashed ' + C.line + ';font-size:11.5px;line-height:1.55;color:' + C.sub;
+
+        const h = document.createElement('div');
+        h.textContent = '⊘ ' + bad[i].name + '：无法直接下载';
+        h.style.cssText = 'font-weight:600;font-size:12px;color:' + C.text + ';margin-bottom:3px';
+
+        const t = document.createElement('div');
+        t.textContent = bad[i].reasonText;
+
+        note.appendChild(h);
+        note.appendChild(t);
+        container.appendChild(note);
       }
-
-      topCb.addEventListener('change', function () {
-        const v = topCb.checked;
-        list.forEach(function (x) {
-          x.on = v;
-          if (x._cb) x._cb.checked = v;
-        });
-        updateFoot();
-      });
-
-      syncMediaAll();
     }
 
     /* ---------- 底部与切换 ---------- */
@@ -861,11 +940,18 @@
           ? '共 ' + total + ' 个，按样式分成 ' + groups.length + ' 组。默认只勾选字号最大的一组'
           : '共 ' + total + ' 个链接，将在后台新标签页打开';
       }
-      let s = key === 'images'
-        ? '共 ' + images.length + ' 张图片，默认全部勾选'
-        : '共 ' + videos.length + ' 个视频，默认全部勾选';
-      if (skipped > 0) s += '；另有 ' + skipped + ' 个资源不是直链（blob: 等），已跳过';
-      return s;
+      if (key === 'images') {
+        let s = '共 ' + images.length + ' 张图片，默认全部勾选';
+        if (skipped > 0) s += '；另有 ' + skipped + ' 个地址拿不到，已跳过';
+        return s;
+      }
+      const badV = videos.filter(function (v) { return v.blocked; }).length;
+      const goodV = videos.length - badV;
+      if (goodV === 0) {
+        return '检测到 ' + videos.length + ' 个流媒体视频（blob: / HLS），页面里没有文件地址，无法直接下载';
+      }
+      if (badV > 0) return '共 ' + videos.length + ' 个视频，其中 ' + badV + ' 个是流媒体，无法直接下载';
+      return '共 ' + videos.length + ' 个视频，默认全部勾选';
     }
 
     function switchTab(key) {
@@ -879,12 +965,17 @@
         tabBtns[k].style.background = on ? (dark ? '#48484a' : '#e5e5ea') : 'transparent';
         tabBtns[k].style.color = on ? C.text : C.sub;
         tabBtns[k].style.fontWeight = on ? '600' : '400';
+        if (tabBtns[k].hasAttribute('data-lc-tab-blocked')) {
+          tabBtns[k].style.color = C.sub;
+          tabBtns[k].style.opacity = on ? '.85' : '.55';
+        }
       });
 
+      const curTab = tabs.filter(function (t) { return t.key === key; })[0];
       title.textContent =
         tabs.length > 1 ? '选择要处理的内容' :
         key === 'images' ? '选择要下载的图片' :
-        key === 'videos' ? '选择要下载的视频' :
+        key === 'videos' ? (curTab && curTab.blockedOnly ? '无法直接下载的视频' : '选择要下载的视频') :
         '选择要打开的链接';
       sub.textContent = subtitleFor(key);
 

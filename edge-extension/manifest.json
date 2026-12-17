@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "框选批量后台开链接",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "按住 Shift 拖一个矩形：链接在后台新标签页打开，图片/视频可批量下载。",
   "minimum_chrome_version": "102",
   "permissions": ["tabGroups", "downloads"],

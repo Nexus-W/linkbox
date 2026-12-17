@@ -30,6 +30,8 @@
 <img id="mi2" src="https://example.com/pic2.png" style="position:absolute;left:800px;top:300px;width:80px;height:60px">
 <a href="https://example.com/big.jpg" style="position:absolute;left:900px;top:300px;width:100px;height:60px;padding:0;border:0;background:#eee"><img id="mi3" src="https://example.com/small.jpg" style="width:80px;height:60px"></a>
 <video id="mv1" src="https://example.com/clip.mp4" style="position:absolute;left:700px;top:400px;width:120px;height:80px"></video>
+<video id="mv2" src="blob:https://example.com/1234" style="position:absolute;left:700px;top:520px;width:120px;height:80px"></video>
+<a id="m5link" href="https://example.com/side" style="left:860px;top:540px;width:100px;height:30px">旁边的链接</a>
 
 <!-- 让页面可滚动，并在视口之外放一条链接，用于验证自动滚动 -->，并在视口之外放一条链接，用于验证自动滚动 -->
 <div style="height:1600px;width:1px"></div>
@@ -189,6 +191,27 @@
     check('开启后 saveAs=true', m1.type === 'DOWNLOAD' && m1.saveAs === true,
       JSON.stringify({ t: m1.type, s: m1.saveAs }));
     check('视频名为 clip.mp4', (m1.items || []).length === 1 && /clip\.mp4$/.test(m1.items[0].name), '');
+
+
+    // 场景 5d：blob 视频 → 灰显「视频 1（无法下载）」标签，点进去看原因
+    drag(690, 510, 990, 610);
+    await sleep(150);
+    var btab = q('[data-lc-tab="videos"]');
+    check('blob 视频出现「（无法下载）」标签',
+      !!btab && /视频 1（无法下载）/.test(btab.textContent), btab ? btab.textContent : '无');
+    check('该标签带灰显标记', !!btab && btab.hasAttribute('data-lc-tab-blocked'), '');
+    if (btab) btab.click();
+    await sleep(60);
+    var bnote = q('[data-lc-blocked]');
+    check('面板列出 blob: 原因', !!bnote && /blob:/.test(bnote.textContent),
+      bnote ? bnote.textContent.slice(0, 36) : '无');
+    check('没有可选项时主按钮禁用', !!q('[data-lc-ok]') && q('[data-lc-ok]').disabled === true, '');
+    window.__sent = [];
+    if (q('[data-lc-ok]')) q('[data-lc-ok]').click();
+    await sleep(60);
+    check('不会触发任何下载', window.__sent.length === 0, String(window.__sent.length));
+    if (q('[data-lc-cancel]')) q('[data-lc-cancel]').click();
+    await sleep(40);
 
     // 场景 6：拖到视口底部 → 自动滚动，松手时能框到页面深处的链接
     window.scrollTo(0, 0);
