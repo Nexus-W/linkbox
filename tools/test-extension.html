@@ -25,7 +25,13 @@
 <a id="g2" href="https://example.com/t2" style="left:50px;top:364px;font-size:20px;font-weight:700">标题二</a>
 <a id="g3" href="https://example.com/m1" style="left:50px;top:408px;font-size:11px;font-weight:400">12 分钟前</a>
 
-<!-- 让页面可滚动，并在视口之外放一条链接，用于验证自动滚动 -->
+<!-- 媒体区：3 张图（其中 1 张是被 <a> 包着的小图，应优先下 big.jpg）+ 1 个视频 -->
+<img id="mi1" src="https://example.com/pic1.jpg?w=800" alt="图一" style="position:absolute;left:700px;top:300px;width:80px;height:60px">
+<img id="mi2" src="https://example.com/pic2.png" style="position:absolute;left:800px;top:300px;width:80px;height:60px">
+<a href="https://example.com/big.jpg" style="position:absolute;left:900px;top:300px;width:100px;height:60px;padding:0;border:0;background:#eee"><img id="mi3" src="https://example.com/small.jpg" style="width:80px;height:60px"></a>
+<video id="mv1" src="https://example.com/clip.mp4" style="position:absolute;left:700px;top:400px;width:120px;height:80px"></video>
+
+<!-- 让页面可滚动，并在视口之外放一条链接，用于验证自动滚动 -->，并在视口之外放一条链接，用于验证自动滚动 -->
 <div style="height:1600px;width:1px"></div>
 <a id="far" href="https://example.com/far" style="left:110px;top:1100px;width:320px">远在页底的链接</a>
 
@@ -39,7 +45,7 @@
       lastError: undefined,
       sendMessage: function (msg, cb) {
         window.__sent.push(msg);
-        if (cb) cb({ ok: true, count: msg.urls.length });
+        if (cb) cb({ ok: true, count: (msg.urls || msg.items || []).length });
       }
     }
   };
@@ -136,6 +142,53 @@
     const u5 = (window.__sent[0] || {}).urls || [];
     check('确认后发送 3 个（两组合计）', u5.length === 3, JSON.stringify(u5));
 
+
+
+    // 场景 5c：媒体区 → 标签页与下载
+    window.__sent = [];
+    window.__dl = [];
+    drag(690, 290, 990, 490);
+    await sleep(150);
+
+    var tabsN = document.querySelectorAll('[data-lc-tab]').length;
+    check('媒体区出现 链接/图片/视频 三个标签', tabsN === 3, 'tabs=' + tabsN);
+
+    var itab = q('[data-lc-tab="images"]');
+    if (itab) itab.click();
+    await sleep(60);
+    var mtxt = (q('[data-lc-mask]') || {}).textContent || '';
+    check('图片标签默认全选 3 张', /已选 3 个/.test(mtxt), mtxt.slice(-18));
+    check('默认不勾选「逐个另存为」', !!q('[data-lc-saveas]') && q('[data-lc-saveas]').checked === false, '');
+
+    if (q('[data-lc-ok]')) q('[data-lc-ok]').click();
+    await sleep(800);
+    var m0 = window.__sent[0] || {};
+    var dl = m0.items || [];
+    check('发送 DOWNLOAD 消息', m0.type === 'DOWNLOAD', String(m0.type));
+    check('消息里 3 张图片', dl.length === 3, JSON.stringify(dl.map(function (d) { return d.name; })));
+    check('保存路径信息 host=example.com', dl.length === 3 && dl.every(function (d) { return d.host === 'example.com'; }), '');
+    check('被 <a> 包着的图优先下 big.jpg',
+      dl.some(function (d) { return /big\.jpg$/.test(d.name); }), JSON.stringify(dl.map(function (d) { return d.name; })));
+    check('默认 saveAs=false', m0.saveAs === false, String(m0.saveAs));
+    // 再看视频标签 + 打开「逐个另存为」
+    drag(690, 290, 990, 490);
+    await sleep(150);
+    window.__dl = [];
+    window.__sent = [];
+    var vtab = q('[data-lc-tab="videos"]');
+    if (vtab) vtab.click();
+    await sleep(60);
+    var vtxt = (q('[data-lc-mask]') || {}).textContent || '';
+    check('视频标签有 1 个视频', /已选 1 个/.test(vtxt), vtxt.slice(-18));
+    var scb = q('[data-lc-saveas]');
+    if (scb) scb.click();
+    await sleep(30);
+    if (q('[data-lc-ok]')) q('[data-lc-ok]').click();
+    await sleep(600);
+    var m1 = window.__sent[0] || {};
+    check('开启后 saveAs=true', m1.type === 'DOWNLOAD' && m1.saveAs === true,
+      JSON.stringify({ t: m1.type, s: m1.saveAs }));
+    check('视频名为 clip.mp4', (m1.items || []).length === 1 && /clip\.mp4$/.test(m1.items[0].name), '');
 
     // 场景 6：拖到视口底部 → 自动滚动，松手时能框到页面深处的链接
     window.scrollTo(0, 0);

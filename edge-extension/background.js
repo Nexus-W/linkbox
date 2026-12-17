@@ -3,24 +3,52 @@
  * active:false 保证新标签在后台打开，当前页面不失焦。
  */
 
-const GAP_MS = 120;      // 每个标签之间的间隔，太快会让浏览器瞬卡
+const GAP_MS = 120;      // 每个标签 / 每个下载之间的间隔，太快会让浏览器瞬卡
 const HARD_MAX = 200;    // 硬上限，防止意外传入超大数组把浏览器打爆
 const GROUP = true;      // 开完自动归到一个折叠标签组里
+const DOWNLOAD_DIR = 'linkbox';
 
 function sleep(ms) {
   return new Promise(r => setTimeout(r, ms));
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!msg || msg.type !== 'OPEN_BG' || !Array.isArray(msg.urls)) return;
+  if (!msg) return;
 
-  const urls = msg.urls.slice(0, HARD_MAX);
-  const base = sender.tab && typeof sender.tab.index === 'number' ? sender.tab.index : null;
+  if (msg.type === 'OPEN_BG' && Array.isArray(msg.urls)) {
+    const urls = msg.urls.slice(0, HARD_MAX);
+    const base = sender.tab && typeof sender.tab.index === 'number' ? sender.tab.index : null;
 
-  openAll(urls, base);
+    openAll(urls, base);
 
-  sendResponse({ ok: true, count: urls.length });
+    sendResponse({ ok: true, count: urls.length });
+    return;
+  }
+
+  if (msg.type === 'DOWNLOAD' && Array.isArray(msg.items)) {
+    const items = msg.items.slice(0, HARD_MAX);
+    downloadAll(items, !!msg.saveAs);
+    sendResponse({ ok: true, count: items.length });
+  }
 });
+
+async function downloadAll(items, saveAs) {
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    try {
+      await chrome.downloads.download({
+        url: it.url,
+        filename: DOWNLOAD_DIR + '/' + it.host + '/' + it.name,
+        conflictAction: 'uniquify',
+        saveAs: saveAs
+      });
+    } catch (e) {
+      console.warn('[框选开链接] 下载失败:', it.url, e);
+    }
+
+    if (i < items.length - 1) await sleep(GAP_MS);
+  }
+}
 
 async function openAll(urls, baseIndex) {
   const ids = [];

@@ -1,0 +1,21 @@
+// ==UserScript==
+// @name         框选批量后台开链接
+// @name:en      Linkbox — Drag to Open Links in Background
+// @namespace    https://github.com/Nexus-W/linkbox
+// @version      1.4.0
+// @description  按住 Shift 拖一个矩形，框内链接在后台新标签页打开，图片/视频批量下载，当前页面保持前台不动
+// @description:en  Drag a box to open links in background tabs, or batch-download images / videos inside. The current page keeps focus.
+// @author       Aeon
+// @license      MIT
+// @homepageURL  https://github.com/Nexus-W/linkbox
+// @supportURL   https://github.com/Nexus-W/linkbox/issues
+// @downloadURL  https://raw.githubusercontent.com/Nexus-W/linkbox/main/linkbox.user.js
+// @updateURL    https://raw.githubusercontent.com/Nexus-W/linkbox/main/linkbox.user.js
+// @icon         https://raw.githubusercontent.com/Nexus-W/linkbox/main/edge-extension/icons/icon-128.png
+// @match        *://*/*
+// @grant        GM_openInTab
+// @grant        GM_download
+// @connect      *
+// @noframes
+// @run-at       document-idle
+// ==/UserScript==

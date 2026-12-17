@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "框选批量后台开链接",
-  "version": "1.3.0",
-  "description": "按住 Shift 拖一个矩形，框内所有链接在后台新标签页打开，当前页面保持前台不动。",
+  "version": "1.4.0",
+  "description": "按住 Shift 拖一个矩形：链接在后台新标签页打开，图片/视频可批量下载。",
   "minimum_chrome_version": "102",
-  "permissions": ["tabGroups"],
+  "permissions": ["tabGroups", "downloads"],
   "host_permissions": ["<all_urls>"],
   "icons": {
     "16": "icons/icon-16.png",
